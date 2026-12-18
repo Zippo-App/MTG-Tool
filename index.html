@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>MTG Toolkit</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/dexie@4/dist/dexie.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+  <div id="backup-banner" class="backup-banner hidden" role="status">
+    <span>Sono passati 7 giorni dall'ultima carta aggiunta: fai un backup.</span>
+    <button id="banner-export-btn" class="btn-chip" type="button">Esporta JSON</button>
+    <button id="banner-dismiss-btn" class="btn-icon-sm" type="button" aria-label="Chiudi">✕</button>
+  </div>
+
+  <!-- HOME PAGE FISSA (Aether HUD) -->
+  <main id="view-home" class="view home-view active">
+    <header class="home-header">
+      <div>
+        <h1 class="brand-title">MTG Toolkit</h1>
+        <p class="brand-sub">Aether HUD · W · U · B · R · G</p>
+        <div class="mana-strip" aria-hidden="true">
+          <span class="pip w"></span>
+          <span class="pip u"></span>
+          <span class="pip b"></span>
+          <span class="pip r"></span>
+          <span class="pip g"></span>
+        </div>
+      </div>
+      <button id="open-settings-btn" class="icon-btn" type="button" aria-label="Impostazioni">⚙️</button>
+    </header>
+
+    <section class="home-list" aria-label="Categorie">
+      <button class="home-row mana-u" data-route="collection" type="button">
+        <span class="home-row-icon">📚</span>
+        <span class="home-row-text">
+          <span class="home-row-title">Collezione</span>
+          <span class="home-row-meta">Wishlist, cartelle &amp; dettagli</span>
+        </span>
+        <span class="home-row-arrow">›</span>
+      </button>
+
+      <button class="home-row mana-r" data-route="decks" type="button">
+        <span class="home-row-icon">🃏</span>
+        <span class="home-row-text">
+          <span class="home-row-title">Mazzi</span>
+          <span class="home-row-meta">Main, side &amp; maybe</span>
+        </span>
+        <span class="home-row-arrow">›</span>
+      </button>
+
+      <button class="home-row mana-y" data-route="tournaments" type="button">
+        <span class="home-row-icon">🏆</span>
+        <span class="home-row-text">
+          <span class="home-row-title">Tornei</span>
+          <span class="home-row-meta">Life counter &amp; bracket</span>
+        </span>
+        <span class="home-row-arrow">›</span>
+      </button>
+
+      <button class="home-row mana-g" data-route="quiz" type="button">
+        <span class="home-row-icon">🧠</span>
+        <span class="home-row-text">
+          <span class="home-row-title">Quiz</span>
+          <span class="home-row-meta">Combinazioni di mana</span>
+        </span>
+        <span class="home-row-arrow">›</span>
+      </button>
+    </section>
+
+    <button id="fab-scan-btn" class="fab-plus" type="button" aria-label="Scansiona carta">+</button>
+  </main>
+
+  <!-- SCANNER (+) -->
+  <section id="view-scan" class="view sub-view">
+    <header class="sub-header">
+      <button class="back-btn" data-nav="back" type="button">← Indietro</button>
+      <h2>Scansione</h2>
+      <button class="btn-chip" data-route="home" type="button">Home</button>
+    </header>
+    <div id="scanner-mount" class="view-body"></div>
+  </section>
+
+  <!-- COLLEZIONE -->
+  <section id="view-collection" class="view sub-view">
+    <header class="sub-header">
+      <button class="back-btn" data-nav="back" type="button">← Indietro</button>
+      <h2>Collezione</h2>
+      <button class="btn-chip" data-route="home" type="button">Home</button>
+    </header>
+    <div id="collection-mount" class="view-body"></div>
+    <button id="fab-collection-scan-btn" class="fab-plus" type="button" aria-label="Aggiungi carta">+</button>
+  </section>
+
+  <!-- MAZZI -->
+  <section id="view-decks" class="view sub-view">
+    <header class="sub-header">
+      <button class="back-btn" data-nav="back" type="button">← Indietro</button>
+      <h2>Mazzi</h2>
+      <button class="btn-chip" data-route="home" type="button">Home</button>
+    </header>
+    <div id="decks-mount" class="view-body"></div>
+  </section>
+
+  <!-- TORNEI -->
+  <section id="view-tournaments" class="view sub-view">
+    <header class="sub-header">
+      <button class="back-btn" data-nav="back" type="button">← Indietro</button>
+      <h2>Tornei</h2>
+      <button class="btn-chip" data-route="home" type="button">Home</button>
+    </header>
+    <div id="tournaments-mount" class="view-body"></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="view-quiz" class="view sub-view">
+    <header class="sub-header">
+      <button class="back-btn" data-nav="back" type="button">← Indietro</button>
+      <h2>Quiz</h2>
+      <button class="btn-chip" data-route="home" type="button">Home</button>
+    </header>
+    <iframe id="quiz-frame" class="quiz-frame" src="quiz.html" title="MTG Quiz" loading="lazy"></iframe>
+  </section>
+
+  <!-- IMPOSTAZIONI -->
+  <section id="view-settings" class="view sub-view">
+    <header class="sub-header">
+      <button class="back-btn" data-nav="back" type="button">← Indietro</button>
+      <h2>Impostazioni</h2>
+      <button class="btn-chip" data-route="home" type="button">Home</button>
+    </header>
+    <div class="view-body settings-list">
+      <div class="setting-row">
+        <div>
+          <strong>Tema scuro</strong>
+          <p class="muted">Aether HUD dark o superficie chiara</p>
+        </div>
+        <label class="ios-switch">
+          <input id="setting-dark-theme" type="checkbox" checked />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Consenso fotocamera salvato</strong>
+          <p class="muted">Evita conferme interne extra ad ogni scan</p>
+        </div>
+        <label class="ios-switch">
+          <input id="setting-camera-consent" type="checkbox" />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Promemoria backup (7 giorni)</strong>
+          <p class="muted">Attivo dopo almeno 1 carta in collezione</p>
+        </div>
+        <label class="ios-switch">
+          <input id="setting-backup-reminder" type="checkbox" checked />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Lingua scan predefinita</strong>
+          <p class="muted">Riconoscimento automatico multilingua</p>
+        </div>
+        <select id="setting-default-lang" class="input-select">
+          <option value="auto">Auto rilevamento</option>
+          <option value="it">Italiano (IT)</option>
+          <option value="en">Inglese (EN)</option>
+        </select>
+      </div>
+
+      <div class="settings-actions">
+        <button id="export-json-btn" class="btn-primary" type="button">Esporta Backup JSON</button>
+        <label class="btn-secondary file-label">
+          Importa Backup JSON
+          <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+        </label>
+      </div>
+
+      <div id="db-stats" class="muted settings-meta"></div>
+    </div>
+  </section>
+
+  <!-- Modal Dettagli (lettura -> modifica) -->
+  <div id="card-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="card-modal-body" class="modal-sheet"></div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
