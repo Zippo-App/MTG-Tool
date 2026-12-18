@@ -154,7 +154,7 @@ export async function mountScanner(container, { onSaved, showToast, openManual =
     scannerState.pendingCard = card;
     scannerState.paused = true;
     toggleBtn.textContent = 'Riprendi';
-    bannerTextEl.textContent = `${card.name} (${String(card.set_code \vert{}\vert{} '').toUpperCase()} #${card.collector_number} • ${String(card.lang \vert{}\vert{} '').toUpperCase()}) —${reason}`;
+    bannerTextEl.textContent = `${card.name} (${String(card.set_code || '').toUpperCase()} #${card.collector_number} • ${String(card.lang || '').toUpperCase()}) — ${reason}`;
     bannerEl.style.display = 'flex';
   }
 
@@ -183,305 +183,107 @@ export async function mountScanner(container, { onSaved, showToast, openManual =
       const q = quickInput.value.trim();
       if (q.length < 2) return;
       const list = await autocompleteCardName(q);
-      datalist.innerHTML = list.slice(0, 8).map((n) => `<option value="${escapeHtml(n)}"></option>`).join(''); }, 180); });  container.querySelector('#quick-search-btn').addEventListener('click', async () => { const q = quickInput.value.trim(); if (!q) return; statusEl.textContent = 'Ricerca su Scryfall...'; const raw = await searchCardByName(q, settings.defaultLang); if (!raw) { statusEl.textContent = 'Carta non trovata.'; return; } lockAndOpenEditor(container, raw, { onSaved, showToast, settings }); });  fileInput.addEventListener('change', async () => { const file = fileInput.files?.[0]; fileInput.value = ''; if (!file) return; await recognizeStaticImageFile(file, statusEl, container, { onSaved, showToast, settings }, showConfirmation); });  const sessionId = scanSessionId;  try { mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: 'continuous' } }, audio: false }); if (!settings.cameraConsent) { await setSetting('cameraConsent', true); } video.srcObject = mediaStream; await video.play();  const track = mediaStream.getVideoTracks()[0]; const caps = track?.getCapabilities?.() \vert{}\vert{} {}; let torchOn = false; if (caps.torch) { torchBtn.disabled = false; torchBtn.addEventListener('click', async () => { torchOn = !torchOn; try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); torchBtn.textContent = torchOn ? 'Torcia ON' : 'Torcia'; } catch { torchBtn.disabled = true; } }); }  scanLoopActive = true; toggleBtn.addEventListener('click', () => { hideConfirmation(); scannerState.paused = !scannerState.paused; toggleBtn.textContent = scannerState.paused ? 'Riprendi' : 'Pausa'; statusEl.textContent = scannerState.paused ? 'Scansione in pausa.' : 'Scansione automatica attiva...'; });  snapBtn.addEventListener('click', () => { hideConfirmation(); scannerState.forceOnce = true; scannerState.paused = false; toggleBtn.textContent = 'Pausa'; statusEl.textContent = 'Forzatura lettura fotogramma...'; });  runAutoScanLoop(video, statusEl, container, { onSaved, showToast, settings }, sessionId, scannerState, showConfirmation); } catch { statusEl.textContent = 'Fotocamera non accessibile: usa Foto, ricerca rapida o Manuale.'; } }  function getCoverSourceRect(video, swSrc, shSrc) { const rect = video.getBoundingClientRect(); if (!rect.width \vert{}\vert{} !rect.height) return { sx: 0, sy: 0, sw: swSrc, sh: shSrc }; const viewRatio = rect.width / rect.height; const srcRatio = swSrc / shSrc; if (srcRatio > viewRatio) { const sw = Math.floor(shSrc * viewRatio); return { sx: Math.floor((swSrc - sw) / 2), sy: 0, sw, sh: shSrc }; } const sh = Math.floor(swSrc / viewRatio); return { sx: 0, sy: Math.floor((shSrc - sh) / 2), sw: swSrc, sh }; }  function drawPreprocessedCrop(source, baseRect, canvas, rx, ry, rw, rh, { contrast = 155, invert = false } = {}) { const sx = Math.max(0, Math.floor(baseRect.sx + baseRect.sw * rx)); const sy = Math.max(0, Math.floor(baseRect.sy + baseRect.sh * ry)); const sw = Math.max(1, Math.min(baseRect.sx + baseRect.sw - sx, Math.floor(baseRect.sw * rw))); const sh = Math.max(1, Math.min(baseRect.sy + baseRect.sh - sy, Math.floor(baseRect.sh * rh)));  const targetW = Math.min(1280, Math.max(480, sw)); canvas.width = targetW; canvas.height = Math.max(64, Math.floor((targetW / sw) * sh));  const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.filter = `grayscale(100\%) contrast(${contrast}%) brightness(108%)`;
-  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
-  if (invert) {
-    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const d = img.data;
-    for (let i = 0; i < d.length; i += 4) {
-      d[i] = 255 - d[i];
-      d[i + 1] = 255 - d[i + 1];
-      d[i + 2] = 255 - d[i + 2];
-    }
-    ctx.putImageData(img, 0, 0);
-  }
-}
-
-function parseSetAndCollector(rawText) {
-  const cleaned = rawText
-    .replace(/[|]/g, ' ')
-    .replace(/[★☆✦✧]/g, 's')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const m = cleaned.match(/\b([A-Za-z0-9]{2,5})\b[\s•·/:-]*0*([0-9]{1,4}[A-Za-z★s]?)\b/);
-  if (!m) return null;
-  const setCode = m[1].toLowerCase();
-  const collector = m[2].replace(/s$/i, '★').toLowerCase();
-  if (['the', 'and', 'for', 'ill', 'del', 'con', 'per', 'mtg', 'en', 'it'].includes(setCode)) return null;
-  return { setCode, collector };
-}
-
-function extractTitleCandidate(rawText) {
-  const lines = rawText
-    .split('\n')
-    .map((l) => l.replace(/[^\p{L}\p{N}\s'’,-]/gu, ' ').replace(/\s+/g, ' ').trim())
-    .filter((l) => l.length >= 3 && !/^\d+$/.test(l));
-  return lines[0] || '';
-}
-
-function lockAndOpenEditor(container, rawCard, ctx) {
-  stopCamera();
-  currentRawScryfall = rawCard;
-  renderCardEditor(container, normalizeScryfallCard(rawCard, { lang: rawCard.lang || 'en' }), ctx);
-}
-
-async function evaluateFrame(source, baseRect, worker, validSets, defaultLang, votes, force, tick, statusEl) {
-  const bottomCanvas = document.createElement('canvas');
-  const topCanvas = document.createElement('canvas');
-
-  const wideBottom = tick % 2 === 0;
-  const invertPass = tick % 4 === 0;
-
-  drawPreprocessedCrop(
-    source, baseRect, bottomCanvas,
-    wideBottom ? 0.05 : 0.08,
-    wideBottom ? 0.78 : 0.82,
-    wideBottom ? 0.90 : 0.65,
-    wideBottom ? 0.18 : 0.14,
-    { contrast: force ? 175 : 155, invert: invertPass }
-  );
-
-  if (!force && estimateSharpness(bottomCanvas) < 6) {
-    statusEl.textContent = 'Inquadra la carta ferma nel mirino...';
-    return null;
-  }
-
-  const bottomRes = await worker.recognize(bottomCanvas);
-  const parsed = parseSetAndCollector(bottomRes?.data?.text || '');
-
-  drawPreprocessedCrop(source, baseRect, topCanvas, 0.10, 0.08, 0.80, 0.13, {
-    contrast: force ? 170 : 150,
-    invert: invertPass
+      datalist.innerHTML = list.slice(0, 8).map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');
+    }, 180);
   });
-  const topRes = await worker.recognize(topCanvas);
-  const titleLine = extractTitleCandidate(topRes?.data?.text || '');
 
-  if (parsed && (!validSets || validSets.has(parsed.setCode))) {
-    statusEl.textContent = `Aggancio ${parsed.setCode.toUpperCase()} #${parsed.collector}...`;
-    const card = await fetchCardBySetNumber(parsed.setCode, parsed.collector, defaultLang);
-    if (card?.id) {
-      const consistent = isTitleConsistentWithCard(titleLine, card);
-      return {
-        card,
-        confidence: consistent ? 'high' : 'medium',
-        reason: consistent ? 'codice + titolo ok' : `verifica titolo "${titleLine}"` }; } }  if (titleLine) { statusEl.textContent = `Titolo: "${titleLine}"`;
-    let card = await searchCardByName(titleLine, defaultLang);
-    if (!card?.id && titleLine.length >= 4) {
-      const suggestions = await autocompleteCardName(titleLine);
-      if (suggestions?.[0]) card = await searchCardByName(suggestions[0], defaultLang);
-    }
-    if (card?.id) {
-      const key = card.oracle_id || card.id;
-      const now = Date.now();
-      for (const [k, v] of votes.entries()) {
-        if (now - v.lastTs > 5000) votes.delete(k);
-      }
-      const prev = votes.get(key) || { count: 0, lastTs: now, card };
-      prev.count += force ? 2 : 1;
-      prev.lastTs = now;
-      prev.card = card;
-      votes.set(key, prev);
-
-      if (prev.count >= 2 || force) {
-        return { card: prev.card, confidence: 'high', reason: 'lock titolo' };
-      }
-    }
-  }
-
-  const artHash = computeDHashFromSource(source, {
-    sx: Math.floor(baseRect.sx + baseRect.sw * 0.10),
-    sy: Math.floor(baseRect.sy + baseRect.sh * 0.22),
-    sw: Math.floor(baseRect.sw * 0.80),
-    sh: Math.floor(baseRect.sh * 0.44)
-  });
-  const match = artIndex.bestMatch(artHash, 10);
-  if (match) {
-    const localCard = await db.collection.where('scryfall_id').equals(match.id).first();
-    if (localCard) {
-      return {
-        card: {
-          id: localCard.scryfall_id,
-          name: localCard.name,
-          mana_cost: localCard.mana_cost,
-          colors: localCard.colors ? localCard.colors.split('') : [],
-          set: localCard.set_code,
-          collector_number: localCard.collector_number,
-          rarity: localCard.rarity,
-          lang: localCard.lang,
-          image_uris: { normal: localCard.image_url }
-        },
-        confidence: 'medium',
-        reason: `match art dHash (${match.dist})`
-      };
-    }
-  }
-  return null;
-}
-
-async function recognizeStaticImageFile(file, statusEl, container, ctx, showConfirmation) {
-  const worker = await getOcrWorker(ctx.settings.defaultLang);
-  if (!worker) {
-    statusEl.textContent = 'OCR non disponibile.';
-    return;
-  }
-  const validSets = await loadValidSetCodes();
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
-    statusEl.textContent = 'Analisi foto...';
-    const baseRect = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
-    const result = await evaluateFrame(
-      img, baseRect, worker, validSets, ctx.settings.defaultLang, new Map(), true, 1, statusEl
-    );
-    if (!result?.card) {
-      statusEl.textContent = 'Carta non riconosciuta dalla foto.';
+  container.querySelector('#quick-search-btn').addEventListener('click', async () => {
+    const q = quickInput.value.trim();
+    if (!q) return;
+    statusEl.textContent = 'Ricerca su Scryfall...';
+    const raw = await searchCardByName(q, settings.defaultLang);
+    if (!raw) {
+      statusEl.textContent = 'Carta non trovata.';
       return;
     }
-    if (result.confidence === 'high') lockAndOpenEditor(container, result.card, ctx);
-    else showConfirmation(result.card, result.reason);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+    lockAndOpenEditor(container, raw, { onSaved, showToast, settings });
+  });
 
-async function runAutoScanLoop(video, statusEl, container, ctx, sessionId, scannerState, showConfirmation) {
-  const worker = await getOcrWorker(ctx.settings.defaultLang);
-  if (!worker) {
-    statusEl.textContent = 'OCR non disponibile: usa Foto, ricerca rapida o Manuale.';
-    return;
-  }
-  const validSets = await loadValidSetCodes();
-  const votes = new Map();
-  let tick = 0;
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    await recognizeStaticImageFile(file, statusEl, container, { onSaved, showToast, settings }, showConfirmation);
+  });
 
-  while (scanLoopActive && sessionId === scanSessionId) {
-    const force = scannerState.forceOnce;
-    scannerState.forceOnce = false;
-    await new Promise((r) => setTimeout(r, force ? 40 : 280));
-    if (!scanLoopActive || sessionId !== scanSessionId) return;
-    if (scannerState.paused || ocrBusy || video.readyState < 2) continue;
+  const sessionId = scanSessionId;
 
-    ocrBusy = true;
-    tick += 1;
-    try {
-      const baseRect = getCoverSourceRect(video, video.videoWidth, video.videoHeight);
-      const result = await evaluateFrame(
-        video, baseRect, worker, validSets, ctx.settings.defaultLang, votes, force, tick, statusEl
-      );
-      if (!scanLoopActive || sessionId !== scanSessionId) return;
-      if (result?.card) {
-        if (result.confidence === 'high') {
-          lockAndOpenEditor(container, result.card, ctx);
-          return;
-        }
-        showConfirmation(result.card, result.reason);
-        return;
-      }
-    } catch {} finally {
-      ocrBusy = false;
-    }
-  }
-}
-
-/**
- * Vista dettagli in SOLA LETTURA (con selettore copie se presenti doppioni)
- * e pulsante "Modifica" per passare all'editor.
- */
-export async function renderCardDetailModal(container, copies, { showToast, onClose, onChanged }) {
-  const list = Array.isArray(copies) && copies.length ? copies : [];
-  let selectedIdx = 0;
-
-  const folders = await db.folders.toArray();
-  const folderMap = new Map(folders.map((f) => [f.id, f.name]));
-
-  function drawReadOnly() {
-    const item = list[selectedIdx] || list[0];
-    if (!item) return;
-
-    const selectorHtml = list.length > 1
-      ? `<div class="field-group full" style="margin-bottom:10px;">
-           <label for="detail-copy-select">Copia singola (${list.length} copie)</label>
-           <select id="detail-copy-select" class="input-select">
-             ${list.map((c, idx) => `<option value="${idx}" ${idx === selectedIdx ? 'selected' : ''}>Copia #${idx + 1} · ${escapeHtml(c.condition || 'NM')}${c.foil ? ' · Foil' : ''} · ${escapeHtml(folderMap.get(c.folder_id) || 'Nessuna cartella')}</option>`).join('')}
-           </select>
-         </div>`
-      : '';
-
-    container.innerHTML = `
-      <div class="card-editor">
-        <div class="editor-preview">
-          <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" />
-          <div>
-            <strong>${escapeHtml(item.name)}</strong>
-            <p class="muted">${escapeHtml((item.set_code || '').toUpperCase())} #${escapeHtml(item.collector_number)} •${escapeHtml((item.lang || '').toUpperCase())}</p>
-            <p style="margin:6px 0 0; font-weight:700; color:var(--accent);">€ ${Number(item.price_eur || 0).toFixed(2)} (Cardmarket)</p>
-          </div>
-        </div>
-        ${selectorHtml}
-        <div class="detail-grid">
-          <div class="detail-item"><small>Mana</small><strong>${escapeHtml(item.mana_cost || '—')}</strong></div>
-          <div class="detail-item"><small>Colori</small><strong>${escapeHtml(item.colors || 'C')}</strong></div>
-          <div class="detail-item"><small>Rarità</small><strong>${escapeHtml((item.rarity || '').toUpperCase())}</strong></div>
-          <div class="detail-item"><small>Condizione</small><strong>${escapeHtml(item.condition \vert{}\vert{} 'NM')}${item.foil ? ' · FOIL' : ''}</strong></div>
-          <div class="detail-item" style="grid-column:1 / -1;"><small>Cartella</small><strong>${escapeHtml(folderMap.get(item.folder_id) || 'Nessuna cartella')}</strong></div>
-        </div>
-        <div class="editor-actions">
-          <button id="detail-edit-btn" class="btn-primary" type="button">Modifica</button>
-          <button id="detail-close-btn" class="btn-secondary" type="button">Chiudi</button>
-        </div>
-      </div>
-    `;
-
-    container.querySelector('#detail-copy-select')?.addEventListener('change', (e) => {
-      selectedIdx = Number(e.target.value) || 0;
-      drawReadOnly();
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        focusMode: { ideal: 'continuous' }
+      },
+      audio: false
     });
+    if (!settings.cameraConsent) {
+      await setSetting('cameraConsent', true);
+    }
+    video.srcObject = mediaStream;
+    await video.play();
 
-    container.querySelector('#detail-edit-btn').addEventListener('click', () => {
-      renderCardEditor(container, item, {
-        existingRecord: item,
-        showToast,
-        onSaved: () => {
-          if (onChanged) onChanged();
+    const track = mediaStream.getVideoTracks()[0];
+    const caps = track?.getCapabilities?.() || {};
+    let torchOn = false;
+    if (caps.torch) {
+      torchBtn.disabled = false;
+      torchBtn.addEventListener('click', async () => {
+        torchOn = !torchOn;
+        try {
+          await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+          torchBtn.textContent = torchOn ? 'Torcia ON' : 'Torcia';
+        } catch {
+          torchBtn.disabled = true;
         }
       });
+    }
+
+    scanLoopActive = true;
+    toggleBtn.addEventListener('click', () => {
+      hideConfirmation();
+      scannerState.paused = !scannerState.paused;
+      toggleBtn.textContent = scannerState.paused ? 'Riprendi' : 'Pausa';
+      statusEl.textContent = scannerState.paused ? 'Scansione in pausa.' : 'Scansione automatica attiva...';
     });
 
-    container.querySelector('#detail-close-btn').addEventListener('click', () => {
-      if (onClose) onClose();
+    snapBtn.addEventListener('click', () => {
+      hideConfirmation();
+      scannerState.forceOnce = true;
+      scannerState.paused = false;
+      toggleBtn.textContent = 'Pausa';
+      statusEl.textContent = 'Forzatura lettura fotogramma...';
     });
+
+    runAutoScanLoop(video, statusEl, container, { onSaved, showToast, settings }, sessionId, scannerState, showConfirmation);
+  } catch {
+    statusEl.textContent = 'Fotocamera non accessibile: usa Foto, ricerca rapida o Manuale.';
   }
-
-  drawReadOnly();
 }
 
-export async function renderCardEditor(container, cardData, { onSaved, showToast, existingRecord = null, settings = null }) {
-  const folders = await db.folders.toArray();
-  const activeLang = cardData.lang || (settings?.defaultLang && settings.defaultLang !== 'auto' ? settings.defaultLang : 'en');
+function getCoverSourceRect(video, swSrc, shSrc) {
+  const rect = video.getBoundingClientRect();
+  if (!rect.width || !rect.height) return { sx: 0, sy: 0, sw: swSrc, sh: shSrc };
+  const viewRatio = rect.width / rect.height;
+  const srcRatio = swSrc / shSrc;
+  if (srcRatio > viewRatio) {
+    const sw = Math.floor(shSrc * viewRatio);
+    return { sx: Math.floor((swSrc - sw) / 2), sy: 0, sw, sh: shSrc };
+  }
+  const sh = Math.floor(swSrc / viewRatio);
+  return { sx: 0, sy: Math.floor((shSrc - sh) / 2), sw: swSrc, sh };
+}
 
-  container.innerHTML = `
-    <div class="card-editor">
-      <div class="editor-preview">
-        <img id="ed-img" src="${escapeHtml(cardData.image_url)}" alt="Anteprima carta" />
-        <div>
-          <strong id="ed-preview-title">${escapeHtml(cardData.name || 'Nuova carta')}</strong>
-          <p id="ed-preview-meta" class="muted">${escapeHtml((cardData.set_code || '').toUpperCase())} #${escapeHtml(cardData.collector_number)} •${escapeHtml(activeLang.toUpperCase())}</p>
-          <p id="ed-preview-price" style="margin:6px 0 0; font-weight:700; color:var(--accent);">€ ${Number(cardData.price_eur || 0).toFixed(2)} (Cardmarket)</p>
-        </div>
-      </div>
+function drawPreprocessedCrop(source, baseRect, canvas, rx, ry, rw, rh, { contrast = 155, invert = false } = {}) {
+  const sx = Math.max(0, Math.floor(baseRect.sx + baseRect.sw * rx));
+  const sy = Math.max(0, Math.floor(baseRect.sy + baseRect.sh * ry));
+  const sw = Math.max(1, Math.min(baseRect.sx + baseRect.sw - sx, Math.floor(baseRect.sw * rw)));
+  const sh = Math.max(1, Math.min(baseRect.sy + baseRect.sh - sy, Math.floor(baseRect.sh * rh)));
 
-      <div class="form-grid">
-        <div class="field-group full">
-          <label for="ed-name">Nome carta</label>
-          <input id="ed-name" class="input-text" type="text" value="${escapeHtml(cardData.name)}" />
-        </div>
-        <div class="field-group">
-          <label for="ed-mana">Costo Mana</label>
-          <input id="ed-mana" class="input-text" type="text" value="${escapeHtml(cardData.mana_cost)}" />
-        </div>
-        <div class="field-group">
-          <label for="ed-colors">Colori (WUBRGC)</label>
-          <input id="ed
+  const targetW = Math.min(1280, Math.max(480, sw));
+  canvas.width = targetW;
+  canvas.height = Math.max(64, Math.floor((targetW / sw) * sh));
+
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx
